@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getDailyCard, getDailyCardIndex, getTodayDateStr } from './daily';
+import { dailyDatePath, getDailyCard, getDailyCardIndex, getTodayDateStr } from './daily';
 import { DECK } from './deck';
 
 /** Consecutive UTC date strings starting at `start`, as YYYY-MM-DD. */
@@ -102,5 +102,24 @@ describe('getTodayDateStr', () => {
   it('is a UTC YYYY-MM-DD string', () => {
     expect(getTodayDateStr()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(getTodayDateStr()).toBe(new Date().toISOString().split('T')[0]);
+  });
+});
+
+describe('dailyDatePath', () => {
+  const date = '2026-11-29';
+
+  it('keys the unprefixed and prefixed daily URLs on the date', () => {
+    expect(dailyDatePath('/daily', date)).toBe('/daily/2026-11-29');
+    expect(dailyDatePath('/daily/', date)).toBe('/daily/2026-11-29');
+    expect(dailyDatePath('/fa/daily', date)).toBe('/fa/daily/2026-11-29');
+    expect(dailyDatePath('/ar/daily/', date)).toBe('/ar/daily/2026-11-29');
+  });
+
+  it('does not rewrite a path that is already dated or is not /daily', () => {
+    expect(dailyDatePath('/daily/2026-11-29', date)).toBeNull();
+    expect(dailyDatePath('/fa/daily/2026-11-29', date)).toBeNull();
+    expect(dailyDatePath('/reading/free', date)).toBeNull();
+    expect(dailyDatePath('/daily/card', date)).toBeNull();
+    expect(dailyDatePath('/', date)).toBeNull();
   });
 });

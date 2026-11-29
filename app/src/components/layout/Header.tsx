@@ -121,6 +121,15 @@ export default function Header({ user: serverUser }: HeaderProps) {
               <Link href="/daily" className="text-sm text-gray-400 hover:text-white transition-colors">
                 {t('dailyCard')}
               </Link>
+              <Link href="/love-tarot" className="text-sm text-gray-400 hover:text-white transition-colors">
+                {t('love')}
+              </Link>
+              <Link href="/yes-or-no" className="text-sm text-gray-400 hover:text-white transition-colors">
+                {t('yesOrNo')}
+              </Link>
+              <Link href="/career-tarot" className="text-sm text-gray-400 hover:text-white transition-colors">
+                {t('career')}
+              </Link>
               {showCardMeanings && (
                 <Link href="/tarot-card-meanings" className="text-sm text-gray-400 hover:text-white transition-colors">
                   {t('cardMeanings')}
@@ -172,6 +181,15 @@ export default function Header({ user: serverUser }: HeaderProps) {
             <>
               <Link href="/daily" className="text-sm text-gray-400 hover:text-white transition-colors" onClick={() => setMenuOpen(false)}>
                 {t('dailyCard')}
+              </Link>
+              <Link href="/love-tarot" className="text-sm text-gray-400 hover:text-white transition-colors" onClick={() => setMenuOpen(false)}>
+                {t('love')}
+              </Link>
+              <Link href="/yes-or-no" className="text-sm text-gray-400 hover:text-white transition-colors" onClick={() => setMenuOpen(false)}>
+                {t('yesOrNo')}
+              </Link>
+              <Link href="/career-tarot" className="text-sm text-gray-400 hover:text-white transition-colors" onClick={() => setMenuOpen(false)}>
+                {t('career')}
               </Link>
               {showCardMeanings && (
                 <Link href="/tarot-card-meanings" className="text-sm text-gray-400 hover:text-white transition-colors" onClick={() => setMenuOpen(false)}>

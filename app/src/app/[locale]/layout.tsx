@@ -7,22 +7,34 @@ import { routing } from '@/i18n/routing';
 import PostHogProvider from '@/components/analytics/PostHogProvider';
 import IntlProvider from '@/components/i18n/IntlProvider';
 import { toLocale, isRtl, brandForTitle, type Locale } from '@/i18n/locales';
+import { brandOgImage } from '@/lib/seo/brand-image';
 
+// Variable files, one per family. next/font puts every preload:true face on
+// every locale of this shared layout, so only the two Latin faces used above
+// the fold on the English homepage are preloaded. Farsi and Arabic faces
+// still load from CSS when their locale attaches the variable. A weight list
+// used to preload four Cinzel files on every locale.
 const inter = Inter({
   subsets: ['latin'],
   variable: '--font-inter',
+  display: 'swap',
+  preload: true,
 });
 
 const cinzel = Cinzel({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
   variable: '--font-cinzel',
+  display: 'swap',
+  preload: true,
 });
 
 const vazirmatn = Vazirmatn({
   subsets: ['arabic'],
   variable: '--font-vazirmatn',
   display: 'swap',
+  // next/font emits every preload:true face on every locale of this layout.
+  // These script faces stay in the CSS for /fa and /ar and load when used.
+  preload: false,
 });
 
 /** Display face for Arabic — Cinzel has no Arabic glyphs. */
@@ -31,6 +43,7 @@ const amiri = Amiri({
   weight: ['400', '700'],
   variable: '--font-amiri',
   display: 'swap',
+  preload: false,
 });
 
 /** Body face for Arabic. Vazirmatn is Persian-optimised and stays on /fa. */
@@ -38,6 +51,7 @@ const notoNaskhArabic = Noto_Naskh_Arabic({
   subsets: ['arabic'],
   variable: '--font-noto-naskh',
   display: 'swap',
+  preload: false,
 });
 
 const siteUrl = 'https://www.tarotveil.com';
@@ -126,11 +140,13 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       siteName: 'TarotVeil',
       title: titles[current],
       description: ogDescriptions[current],
+      images: [brandOgImage],
     },
     twitter: {
       card: 'summary_large_image',
       title: shortTitles[current],
       description: twitterDescriptions[current],
+      images: [brandOgImage.url],
     },
     category: 'entertainment',
   };
@@ -164,6 +180,12 @@ function buildJsonLd(locale: string) {
         '@id': `${siteUrl}/#organization`,
         name: 'TarotVeil',
         url: siteUrl,
+        logo: {
+          '@type': 'ImageObject',
+          url: `${siteUrl}/logo.png`,
+          width: 512,
+          height: 512,
+        },
         description:
           'TarotVeil offers AI-powered tarot readings that weave all your cards into one cohesive narrative story.',
       },
@@ -181,21 +203,21 @@ function buildJsonLd(locale: string) {
             price: '0',
             priceCurrency: 'USD',
             name: 'Free',
-            description: '3 credits per day for single, three-card and horseshoe readings with AI interpretation',
+            description: '3 credits per day for single, three-card and horseshoe readings. Follow-up questions are not included',
           },
           {
             '@type': 'Offer',
             price: '8.99',
             priceCurrency: 'USD',
             name: 'Pro',
-            description: '120 credits per month, all spreads, deep narrative interpretation, 2 free follow-ups per reading',
+            description: '120 credits per month, all spreads, deep narrative interpretation, 2 included follow-ups per reading then 1 credit each',
           },
           {
             '@type': 'Offer',
             price: '19.99',
             priceCurrency: 'USD',
             name: 'Premium',
-            description: '350 credits per month, everything in Pro plus custom spreads and trend analysis',
+            description: '350 credits per month, everything in Pro, including 2 included follow-ups per reading then 1 credit each, plus custom spreads and trend analysis',
           },
         ],
       },
@@ -222,14 +244,15 @@ export default async function LocaleLayout({
   const current = toLocale(locale);
   const dir = isRtl(current) ? 'rtl' : 'ltr';
 
-  // Per-locale font loading: /ar must not ship Vazirmatn and /fa must not ship
-  // Amiri or Noto Naskh.
-  const localeFonts: Record<Locale, string> = {
-    en: '',
+  // Each locale attaches only the faces it paints. English does not ship
+  // Vazirmatn, Amiri, or Noto Naskh. Farsi and Arabic do not ship Inter or
+  // Cinzel — those families have no glyphs for the script, and an undefined
+  // var() in a font-family list drops the whole declaration.
+  const fontClasses: Record<Locale, string> = {
+    en: `${inter.variable} ${cinzel.variable}`,
     fa: vazirmatn.variable,
     ar: `${amiri.variable} ${notoNaskhArabic.variable}`,
   };
-  const fontClasses = `${inter.variable} ${cinzel.variable} ${localeFonts[current]}`;
 
   return (
     <html lang={current} dir={dir} className="dark">
@@ -239,7 +262,7 @@ export default async function LocaleLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(buildJsonLd(locale)) }}
         />
       </head>
-      <body className={`${fontClasses} antialiased min-h-screen flex flex-col`}>
+      <body className={`${fontClasses[current]} antialiased min-h-screen flex flex-col`}>
         <IntlProvider locale={locale} messages={messages}>
           <PostHogProvider>
             {children}

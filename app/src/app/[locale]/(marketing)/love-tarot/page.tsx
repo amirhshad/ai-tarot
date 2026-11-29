@@ -4,6 +4,7 @@ import { Link } from '@/i18n/navigation';
 import CardMeaningLink from '@/components/seo/CardMeaningLink';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { buildAlternates } from '@/lib/seo/alternates';
+import { brandOgImage } from '@/lib/seo/brand-image';
 
 const siteUrl = 'https://www.tarotveil.com';
 
@@ -31,6 +32,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       description: t('ogDescription'),
       url: `${siteUrl}/love-tarot`,
       type: 'article',
+      images: [brandOgImage],
     },
   };
 }
