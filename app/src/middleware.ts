@@ -1,7 +1,9 @@
-import { type NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { routing } from './i18n/routing';
 import { localePathPattern } from './i18n/locales';
+import { aliasHostSkipsRedirect, CANONICAL_ORIGIN, isAliasHost } from './lib/seo/alias-host';
+import { dailyDatePath, getTodayDateStr } from './lib/tarot/daily';
 
 const COOKIE_NAME = 'tarot_session';
 
@@ -25,39 +27,64 @@ function hasValidSession(token: string): boolean {
 }
 
 export function middleware(request: NextRequest) {
+  // next-intl rewrites an unprefixed URL to /en/... and that rewrite re-enters
+  // this function. Stripping /en on the way through, or letting next-intl
+  // redirect the prefixed path back, loops the default locale. The locale
+  // header is present only on that internal rewrite. Auth still runs.
+  if (request.headers.get('x-next-intl-locale')) {
+    return enforceAuth(request) ?? withSecurityHeaders(NextResponse.next());
+  }
+
+  // Leave the alias host before any other rewrite so the Location keeps the
+  // path the visitor asked for. next.config does the same redirect for paths
+  // this matcher skips (sitemap, robots, the static OG image).
+  const alias = redirectAliasHost(request);
+  if (alias) return alias;
+
   // Permanent redirects used to live in next.config, which cannot attach the
   // security headers. Handle them here so the response carries both.
   const permanent = redirectPermanent(request);
   if (permanent) return permanent;
 
-  // Run next-intl middleware first (handles locale negotiation + rewrites)
-  const response = intlMiddleware(request);
+  // /daily is rewritten to /daily/YYYY-MM-DD before next-intl so the ISR cache
+  // key is the UTC date. The browser URL stays /daily. English becomes an
+  // intl rewrite to /en/daily/<date>. fa/ar are already prefixed, so intl
+  // returns next() and the rewrite has to be issued here or the undated
+  // route 404s.
+  const dated = dailyDatePath(request.nextUrl.pathname, getTodayDateStr());
+  const intlRequest = dated ? withPathname(request, dated) : request;
+  let response = intlMiddleware(intlRequest);
+  if (dated && !response.headers.get('x-middleware-rewrite')) {
+    const url = request.nextUrl.clone();
+    url.pathname = dated;
+    response = NextResponse.rewrite(url);
+  }
 
-  // Strip locale prefix for route matching
+  return enforceAuth(request) ?? withSecurityHeaders(response);
+}
+
+function enforceAuth(request: NextRequest): NextResponse | null {
   const pathname = request.nextUrl.pathname;
   const pathWithoutLocale = pathname.replace(localePathPattern(), '') || '/';
 
-  // Protected routes — redirect to login if not authenticated
   const protectedPaths = ['/dashboard', '/reading', '/settings', '/billing', '/admin'];
   const publicPaths = ['/reading/free', '/s/', '/api/auth/google', '/daily'];
   const isPublic = publicPaths.some((path) => pathWithoutLocale.startsWith(path));
   const isProtected =
     !isPublic && protectedPaths.some((path) => pathWithoutLocale.startsWith(path));
 
-  if (isProtected) {
-    const token = request.cookies.get(COOKIE_NAME)?.value;
-    if (!token || !hasValidSession(token)) {
-      const url = request.nextUrl.clone();
-      url.pathname = '/login';
-      url.searchParams.set('redirect', pathname);
-      const redirect = NextResponse.redirect(url);
-      // A cached 307 would keep sending a later signed-in visitor to /login.
-      redirect.headers.set('Cache-Control', 'private, no-store');
-      return withSecurityHeaders(redirect);
-    }
-  }
+  if (!isProtected) return null;
 
-  return withSecurityHeaders(response);
+  const token = request.cookies.get(COOKIE_NAME)?.value;
+  if (token && hasValidSession(token)) return null;
+
+  const url = request.nextUrl.clone();
+  url.pathname = '/login';
+  url.searchParams.set('redirect', pathname);
+  const redirect = NextResponse.redirect(url);
+  // A cached 307 would keep sending a later signed-in visitor to /login.
+  redirect.headers.set('Cache-Control', 'private, no-store');
+  return withSecurityHeaders(redirect);
 }
 
 const SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
@@ -75,6 +102,28 @@ const SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
  * includes the headers. `/cards` stays in next.config: the matcher skips
  * `cards/` so image files under public/cards are served as static files.
  */
+function redirectAliasHost(request: NextRequest): NextResponse | null {
+  if (!isAliasHost(request.headers.get('host'))) return null;
+  const { pathname } = request.nextUrl;
+  if (aliasHostSkipsRedirect(pathname)) {
+    const pass = NextResponse.next();
+    pass.headers.set('X-Robots-Tag', 'noindex');
+    return withSecurityHeaders(pass);
+  }
+  const canonical = new URL(CANONICAL_ORIGIN);
+  const url = request.nextUrl.clone();
+  url.protocol = canonical.protocol;
+  url.hostname = canonical.hostname;
+  url.port = '';
+  return withSecurityHeaders(NextResponse.redirect(url, 301));
+}
+
+function withPathname(request: NextRequest, pathname: string): NextRequest {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  return new NextRequest(url, { headers: request.headers });
+}
+
 function redirectPermanent(request: NextRequest): NextResponse | null {
   const { pathname } = request.nextUrl;
   const url = request.nextUrl.clone();

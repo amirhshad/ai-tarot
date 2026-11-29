@@ -2,6 +2,17 @@ import createNextIntlPlugin from 'next-intl/plugin';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
+/** Hosts that must not be a second indexed copy of the site. Exact match. */
+const ALIAS_HOSTS = ['tarotveil.vercel.app', 'app-six-pearl-82.vercel.app'];
+
+function aliasHostHeaders(source, headers) {
+  return ALIAS_HOSTS.map((host) => ({
+    source,
+    has: [{ type: 'host', value: host }],
+    headers,
+  }));
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   serverExternalPackages: ['@libsql/client', 'bcryptjs', 'jsonwebtoken'],
@@ -32,6 +43,16 @@ const nextConfig = {
           { key: 'Cache-Control', value: 'private, no-store' },
         ],
       },
+      // API and auth stay on the alias host (webhooks, OAuth). Tell crawlers
+      // not to index them instead of redirecting.
+      ...aliasHostHeaders('/api/:path*', [{ key: 'X-Robots-Tag', value: 'noindex' }]),
+      ...aliasHostHeaders('/auth/:path*', [{ key: 'X-Robots-Tag', value: 'noindex' }]),
+    ];
+  },
+  async rewrites() {
+    return [
+      { source: '/opengraph-image', destination: '/og.png' },
+      { source: '/twitter-image', destination: '/og.png' },
     ];
   },
   async redirects() {
@@ -49,6 +70,23 @@ const nextConfig = {
         destination: '/tarot-card-meanings/:slug',
         statusCode: 301,
       },
+      // Everything except /api and /auth. Preview hosts are not in ALIAS_HOSTS,
+      // so `tarotveil-git-*` and `tarotveil-*-amirs-projects-*` are untouched.
+      // Middleware repeats this for HTML in case a path misses the pattern.
+      ...ALIAS_HOSTS.flatMap((host) => [
+        {
+          source: '/',
+          has: [{ type: 'host', value: host }],
+          destination: 'https://www.tarotveil.com/',
+          statusCode: 301,
+        },
+        {
+          source: '/:path((?!api$|api/|auth$|auth/).*)',
+          has: [{ type: 'host', value: host }],
+          destination: 'https://www.tarotveil.com/:path',
+          statusCode: 301,
+        },
+      ]),
     ];
   },
 };

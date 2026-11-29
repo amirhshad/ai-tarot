@@ -1,17 +1,18 @@
 import { Suspense } from 'react';
 import { Metadata } from 'next';
 import { Link } from '@/i18n/navigation';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getLocale, getTranslations, setRequestLocale } from 'next-intl/server';
 import { buildAlternates } from '@/lib/seo/alternates';
+import { brandOgImage } from '@/lib/seo/brand-image';
 import { BRAND, toLocale } from '@/i18n/locales';
+import FreeReadingArticle from './FreeReadingArticle';
 import FreeReadingGate from './FreeReadingGate';
-
-const siteUrl = 'https://www.tarotveil.com';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('freeReading');
+  const alternates = buildAlternates('/reading/free', locale);
 
   return {
     // No brand suffix — the root layout's title template appends the brand.
@@ -19,23 +20,16 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     // are on-page UI copy and read poorly as a snippet.
     title: t('metaTitle'),
     description: t('metaDescription'),
-    alternates: buildAlternates('/reading/free', locale),
+    alternates,
     openGraph: {
       title: `${t('metaTitle')} | ${BRAND[toLocale(locale)]}`,
       description: t('metaDescription'),
-      url: `${siteUrl}/reading/free`,
-      images: [
-        {
-          url: '/opengraph-image',
-          width: 1200,
-          height: 630,
-          alt: 'TarotVeil — Free AI Tarot Reading',
-        },
-      ],
+      url: alternates.canonical,
+      images: [brandOgImage],
     },
     twitter: {
       card: 'summary_large_image',
-      images: ['/twitter-image'],
+      images: [brandOgImage.url],
     },
   };
 }
@@ -60,6 +54,7 @@ export default async function FreeReadingPage({
 /** Topic selection as static server HTML. Works without JS and is what crawlers index. */
 async function TopicPicker() {
   const t = await getTranslations('freeReading');
+  const locale = toLocale(await getLocale());
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 space-y-8">
@@ -160,6 +155,8 @@ async function TopicPicker() {
           </div>
         </div>
       </div>
+
+      {locale === 'en' || locale === 'fa' ? <FreeReadingArticle locale={locale} /> : null}
     </div>
   );
 }

@@ -1,19 +1,46 @@
 import { Metadata } from 'next';
+import { unstable_cache, unstable_noStore as noStore } from 'next/cache';
+import { notFound } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import CardMeaningLink from '@/components/seo/CardMeaningLink';
 import Image from 'next/image';
-import { getDailyCard, getTodayDateStr } from '@/lib/tarot/daily';
+import { getDailyCard } from '@/lib/tarot/daily';
 import { generateCompletion, getDailyMaxTokens } from '@/lib/ai/client';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { buildAlternates } from '@/lib/seo/alternates';
+import { brandOgImage } from '@/lib/seo/brand-image';
 import { HTML_LANG, toLocale, type Locale } from '@/i18n/locales';
 import { cardName as getCardName, cardKeywords as getCardKeywords } from '@/lib/tarot/localized';
+import { cardToSlug } from '@/lib/tarot/slugs';
 
-// Generated live. The model call must not run during `next build`: preview
-// builds often have no ANTHROPIC_API_KEY, and a failed generation baked into
-// an ISR page would stay up for the whole revalidate window. The marketing
-// layout used to call cookies(), which already forced this route dynamic.
-export const dynamic = 'force-dynamic';
+// Middleware rewrites /daily to /daily/YYYY-MM-DD (UTC), which is the cache
+// key. A successful render is reused for a day. A failed model call opts out
+// of that cache so the next request can try again. The page is not
+// pre-rendered at build time, so a preview without ANTHROPIC_API_KEY does not
+// bake a failure into the deployment.
+export const revalidate = 86400;
+
+function parseDailyDate(value: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return value;
+}
+
+function formatDailyDate(dateStr: string, locale: Locale, options: Intl.DateTimeFormatOptions): string {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day, 12)).toLocaleDateString(HTML_LANG[locale], {
+    ...options,
+    timeZone: 'UTC',
+  });
+}
 
 const DAILY_UNAVAILABLE: Record<Locale, string> = {
   en: "Today's written interpretation is temporarily unavailable. The card above is still yours — a free reading will tell the rest of the story.",
@@ -85,16 +112,35 @@ async function getDailyInterpretation(cardName: string, keywords: string[], loca
   return generateCompletion(systemPrompt, userMessage, getDailyMaxTokens(locale), locale);
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-  const { locale } = await params;
+/**
+ * The model call is a POST, which would otherwise opt the page out of the
+ * ISR cache on every request. Cache the successful text for the UTC date.
+ * A thrown error is not stored, so the page can call noStore() and retry.
+ */
+const getCachedDailyInterpretation = unstable_cache(
+  async (cardName: string, keywordsJoined: string, locale: Locale) =>
+    stripMarkdown(
+      await getDailyInterpretation(cardName, keywordsJoined.split('\u0001'), locale),
+    ),
+  ['daily-interpretation'],
+  { revalidate: 86400 },
+);
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string; date: string }>;
+}): Promise<Metadata> {
+  const { locale, date } = await params;
+  const dateStr = parseDailyDate(date);
+  if (!dateStr) return {};
   setRequestLocale(locale);
   const t = await getTranslations('daily');
   const current = toLocale(locale);
-  const dateStr = getTodayDateStr();
   const card = getDailyCard(dateStr);
   const cardName = getCardName(card, current);
   const keywords = getCardKeywords(card, current).slice(0, 3).join(KEYWORD_JOIN[current]);
-  const today = new Date().toLocaleDateString(HTML_LANG[current], { month: 'long', day: 'numeric', year: 'numeric' });
+  const today = formatDailyDate(dateStr, current, { month: 'long', day: 'numeric', year: 'numeric' });
 
   return {
     title: t('metaTitle', { today, card: cardName }),
@@ -104,22 +150,28 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       title: t('ogTitle', { card: cardName, today }),
       description: t('ogDescription', { card: cardName }),
       type: 'article',
+      images: [brandOgImage],
     },
   };
 }
 
-export default async function DailyPage({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
+export default async function DailyPage({
+  params,
+}: {
+  params: Promise<{ locale: string; date: string }>;
+}) {
+  const { locale, date } = await params;
+  const dateStr = parseDailyDate(date);
+  if (!dateStr) notFound();
   setRequestLocale(locale);
   const t = await getTranslations('daily');
   const tc = await getTranslations('common');
 
   const current = toLocale(locale);
-  const dateStr = getTodayDateStr();
   const card = getDailyCard(dateStr);
   const cardName = getCardName(card, current);
   const cardKeywords = getCardKeywords(card, current);
-  const today = new Date().toLocaleDateString(HTML_LANG[current], {
+  const today = formatDailyDate(dateStr, current, {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -128,14 +180,18 @@ export default async function DailyPage({ params }: { params: Promise<{ locale: 
 
   // ANTHROPIC_API_KEY is Production-only. A missing key or a model error must
   // not 500 the page; the card itself is deterministic and still useful.
+  // noStore keeps a failure out of the ISR cache.
   let interpretation: string;
   try {
-    interpretation = stripMarkdown(
-      await getDailyInterpretation(cardName, cardKeywords, current),
+    interpretation = await getCachedDailyInterpretation(
+      cardName,
+      cardKeywords.join('\u0001'),
+      current,
     );
   } catch (error) {
     console.error('daily: interpretation failed', error);
     interpretation = DAILY_UNAVAILABLE[current];
+    noStore();
   }
 
   return (
@@ -146,9 +202,8 @@ export default async function DailyPage({ params }: { params: Promise<{ locale: 
           {t('label')}
         </p>
         <h1 className="text-3xl sm:text-4xl font-bold text-white mb-2">
-          {cardName}
+          {t('heading', { date: today, card: cardName })}
         </h1>
-        <p className="text-gray-500 text-sm">{today}</p>
       </div>
 
       {/* Card Image */}
@@ -211,7 +266,7 @@ export default async function DailyPage({ params }: { params: Promise<{ locale: 
       {/* Learn more link */}
       <div className="text-center mt-12">
         <CardMeaningLink
-          slug={card.name.toLowerCase().replace(/\s+/g, '-')}
+          slug={cardToSlug(card)}
           className="text-sm text-gray-500"
           linkClassName="hover:text-amber-400 transition-colors"
         >

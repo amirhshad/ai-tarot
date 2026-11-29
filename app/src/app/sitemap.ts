@@ -134,9 +134,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'monthly',
       priority: 0.6,
     }),
-    // /login, /signup, /privacy and /terms are intentionally omitted. They are
-    // not search targets, and listing them dilutes the crawl signal on a site
-    // where Google is already declining to index the pages that matter.
+    withAlternates('/privacy', {
+      lastModified: SITEMAP_BUILD_DATE,
+      changeFrequency: 'yearly',
+      priority: 0.3,
+    }),
+    withAlternates('/terms', {
+      lastModified: SITEMAP_BUILD_DATE,
+      changeFrequency: 'yearly',
+      priority: 0.3,
+    }),
+    // /login and /signup stay out. They are noindex and not search targets.
   ];
 
   // Generate entries for all 78 card meaning pages.

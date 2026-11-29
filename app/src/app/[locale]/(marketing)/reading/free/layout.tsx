@@ -1,32 +1,7 @@
-import { Metadata } from 'next';
-
-export const metadata: Metadata = {
-  // No brand suffix — the root layout's title template appends '| TarotVeil'.
-  title: 'Free AI Tarot Reading — 3-Card Spread',
-  description:
-    'Get a free AI-powered tarot reading. Choose from general, love, career, or yes/no spreads. Narrative interpretation that reads all cards as one story. No signup required.',
-  openGraph: {
-    title: 'Free AI Tarot Reading | TarotVeil',
-    description: 'Not generic card meanings — a narrative woven from your entire spread. Choose love, career, yes/no, or general. Crypto-random draws.',
-    url: 'https://www.tarotveil.com/reading/free',
-    type: 'website',
-    images: [
-      {
-        url: '/opengraph-image',
-        width: 1200,
-        height: 630,
-        alt: 'TarotVeil — Free AI Tarot Reading',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Free AI Tarot Reading | TarotVeil',
-    description: 'Not generic card meanings — a narrative woven from your entire spread.',
-    images: ['/twitter-image'],
-  },
-};
-
+/**
+ * Metadata lives on the page so each locale can set its own title and
+ * description. This layout only exists to keep the route segment.
+ */
 export default function FreeReadingLayout({
   children,
 }: {

@@ -52,6 +52,8 @@ export default function CardMeaningLink({
   className,
   linkClassName,
   hideWhenUnavailable,
+  tabIndex,
+  'aria-hidden': ariaHidden,
   children,
 }: {
   /** Card or sub-hub slug. Omit for the master hub. */
@@ -65,6 +67,9 @@ export default function CardMeaningLink({
    * `null` instead of a degraded `<span>` when the locale lacks card content.
    */
   hideWhenUnavailable?: boolean;
+  /** Set on the decorative duplicate in the homepage marquee. */
+  tabIndex?: number;
+  'aria-hidden'?: boolean | 'true' | 'false';
   children: ReactNode;
 }) {
   const locale = toLocale(useLocale());
@@ -84,13 +89,23 @@ export default function CardMeaningLink({
     !CARD_CONTENT_LOCALES.includes(locale) ||
     (!!slug && !cardLocales(authoredLocales(slug)).includes(locale));
 
+  const shared = {
+    className,
+    tabIndex,
+    'aria-hidden': ariaHidden,
+  };
+
   if (unavailable) {
     if (hideWhenUnavailable) return null;
-    return <span className={className}>{children}</span>;
+    return <span {...shared}>{children}</span>;
   }
 
   return (
-    <Link href={href} className={[className, linkClassName].filter(Boolean).join(' ') || undefined}>
+    <Link
+      href={href}
+      {...shared}
+      className={[className, linkClassName].filter(Boolean).join(' ') || undefined}
+    >
       {children}
     </Link>
   );

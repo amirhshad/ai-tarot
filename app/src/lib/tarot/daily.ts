@@ -44,6 +44,22 @@ export function getTodayDateStr(): string {
 }
 
 /**
+ * `/daily`, `/fa/daily`, and `/ar/daily` (optional trailing slash) only.
+ *
+ * A dated path is a different cache key, so yesterday's ISR page cannot be
+ * served as today. Returns null for every other path, including an already
+ * dated URL, so a direct visit is not rewritten again.
+ */
+const DAILY_EXACT = /^(\/(?:fa|ar))?\/daily\/?$/;
+
+export function dailyDatePath(pathname: string, dateStr: string): string | null {
+  const match = pathname.match(DAILY_EXACT);
+  if (!match) return null;
+  const prefix = match[1] ?? '';
+  return `${prefix}/daily/${dateStr}`;
+}
+
+/**
  * Deterministically select a card index for a given date.
  */
 export function getDailyCardIndex(dateStr: string): number {

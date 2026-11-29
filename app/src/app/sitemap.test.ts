@@ -96,6 +96,16 @@ describe('sitemap', () => {
     expect(urls).toContain('https://www.tarotveil.com/fa/tarot-card-meanings/the-star');
   });
 
+  it('lists privacy and terms in every locale', () => {
+    for (const path of ['/privacy', '/terms']) {
+      expect(urls).toContain(`https://www.tarotveil.com${path}`);
+      expect(urls).toContain(`https://www.tarotveil.com/fa${path}`);
+      expect(urls).toContain(`https://www.tarotveil.com/ar${path}`);
+    }
+    expect(urls).not.toContain('https://www.tarotveil.com/login');
+    expect(urls).not.toContain('https://www.tarotveil.com/signup');
+  });
+
   it('still lists English and Farsi card-meaning URLs', () => {
     expect(urls).toContain('https://www.tarotveil.com/tarot-card-meanings');
     expect(urls).toContain('https://www.tarotveil.com/fa/tarot-card-meanings');

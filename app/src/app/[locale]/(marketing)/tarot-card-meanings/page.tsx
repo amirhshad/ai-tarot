@@ -9,6 +9,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { assertCardContentLocale, buildAlternates, cardLocales, CARD_CONTENT_LOCALES } from '@/lib/seo/alternates';
 import { authoredLocales } from '@/lib/seo/published-cards';
 import { BRAND, toLocale } from '@/i18n/locales';
+import { brandOgImage } from '@/lib/seo/brand-image';
 
 const siteUrl = 'https://www.tarotveil.com';
 
@@ -33,6 +34,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       title: `${title} | ${BRAND[toLocale(locale)]}`,
       description,
       url: `${siteUrl}/tarot-card-meanings`,
+      images: [brandOgImage],
     },
   };
 }
@@ -90,6 +92,7 @@ function CardGrid({ cards }: { cards: { name: string; slug: string; image: strin
               alt={`${card.name} tarot card`}
               fill
               sizes="90px"
+              loading="lazy"
               className="object-cover group-hover:scale-105 transition-transform duration-300"
             />
           </div>

@@ -5,18 +5,22 @@ import Image from 'next/image';
 import { Link } from '@/i18n/navigation';
 import CardMeaningLink from '@/components/seo/CardMeaningLink';
 import { motion, useScroll, useTransform, useInView } from 'framer-motion';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import PricingTable from '@/components/billing/PricingTable';
 import { PAYMENTS_ENABLED } from '@/lib/config/features';
 import { trackUpgradeClicked } from '@/lib/analytics/events';
+import { toLocale } from '@/i18n/locales';
+import { MAJOR_ARCANA } from '@/lib/tarot/deck';
+import { cardName } from '@/lib/tarot/localized';
+import { cardToSlug } from '@/lib/tarot/slugs';
 
-/* ─── Fanned card data: iconic Major Arcana picks ─── */
+/* ─── Fanned card data: iconic Major Arcana picks (ids match the deck) ─── */
 const HERO_CARDS = [
-  { src: '/cards/major/m02.jpg', name: 'The High Priestess', rotate: -18, x: -140, delay: 0.1 },
-  { src: '/cards/major/m10.jpg', name: 'Wheel of Fortune', rotate: -9, x: -70, delay: 0.2 },
-  { src: '/cards/major/m17.jpg', name: 'The Star', rotate: 0, x: 0, delay: 0.3 },
-  { src: '/cards/major/m18.jpg', name: 'The Moon', rotate: 9, x: 70, delay: 0.4 },
-  { src: '/cards/major/m19.jpg', name: 'The Sun', rotate: 18, x: 140, delay: 0.5 },
+  { id: 2, rotate: -18, x: -140, delay: 0.1 },
+  { id: 10, rotate: -9, x: -70, delay: 0.2 },
+  { id: 17, rotate: 0, x: 0, delay: 0.3 },
+  { id: 18, rotate: 9, x: 70, delay: 0.4 },
+  { id: 19, rotate: 18, x: 140, delay: 0.5 },
 ];
 
 /* ─── Starfield background component ─── */
@@ -120,6 +124,7 @@ function RevealSection({ children, className = '', id }: { children: React.React
 /* ─── Main Landing Page ─── */
 export default function LandingPage() {
   const t = useTranslations('landing');
+  const locale = toLocale(useLocale());
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const heroRef = useRef(null);
@@ -214,9 +219,11 @@ export default function LandingPage() {
 
           {/* ── Fanned Cards ── */}
           <div className="relative mx-auto h-[220px] sm:h-[320px] w-full max-w-[600px]">
-            {HERO_CARDS.map((card, i) => (
+            {HERO_CARDS.map((card, i) => {
+              const deckCard = MAJOR_ARCANA[card.id];
+              return (
               <motion.div
-                key={card.name}
+                key={deckCard.name}
                 className="absolute left-1/2 bottom-0 origin-bottom cursor-default w-[90px] h-[154px] sm:w-[140px] sm:h-[240px]"
                 initial={{ opacity: 0, y: 60, rotate: 0, x: '-50%' }}
                 animate={{
@@ -246,20 +253,26 @@ export default function LandingPage() {
                   <div className="absolute inset-0 rounded-md border border-gold-400/20 z-10 pointer-events-none" />
                   <div className="absolute inset-[3px] rounded-sm border border-gold-400/10 z-10 pointer-events-none" />
 
-                  <Image
-                    src={card.src}
-                    alt={card.name}
-                    fill
-                    sizes="(max-width: 640px) 90px, 140px"
-                    className="object-cover"
-                    priority={i < 3}
-                  />
+                  <CardMeaningLink
+                    slug={cardToSlug(deckCard)}
+                    className="absolute inset-0 block"
+                  >
+                    <Image
+                      src={deckCard.image}
+                      alt={cardName(deckCard, locale)}
+                      fill
+                      sizes="(max-width: 640px) 90px, 140px"
+                      className="object-cover"
+                      priority={i < 3}
+                    />
+                  </CardMeaningLink>
 
                   {/* Subtle vignette overlay */}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/20 pointer-events-none" />
                 </div>
               </motion.div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Card names whisper */}
@@ -486,21 +499,25 @@ export default function LandingPage() {
               animate={{ x: ['0%', '-50%'] }}
               transition={{ duration: 40, repeat: Infinity, ease: 'linear' }}
             >
-              {[...Array(2)].map((_, setIdx) =>
-                Array.from({ length: 22 }, (_, i) => (
-                  <div
-                    key={`${setIdx}-${i}`}
-                    className="flex-shrink-0 w-[120px] h-[190px] rounded-sm overflow-hidden border border-gold-400/10 relative"
+              {[0, 1].map((setIdx) =>
+                MAJOR_ARCANA.map((card) => (
+                  <CardMeaningLink
+                    key={`${setIdx}-${card.id}`}
+                    slug={cardToSlug(card)}
+                    className="relative block flex-shrink-0 w-[120px] h-[190px] rounded-sm overflow-hidden border border-gold-400/10"
+                    tabIndex={setIdx === 1 ? -1 : undefined}
+                    aria-hidden={setIdx === 1 ? true : undefined}
                   >
                     <Image
-                      src={`/cards/major/m${String(i).padStart(2, '0')}.jpg`}
-                      alt={`Major Arcana ${i}`}
+                      src={card.image}
+                      alt={cardName(card, locale)}
                       fill
                       sizes="120px"
                       className="object-cover"
+                      loading="lazy"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
-                  </div>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent pointer-events-none" />
+                  </CardMeaningLink>
                 ))
               )}
             </motion.div>
@@ -531,7 +548,7 @@ export default function LandingPage() {
           </p>
           <Ornament />
           <div className="mt-14">
-            <PricingTable onSelectPlan={(plan) => {
+            <PricingTable language={locale === 'fa' ? 'fa' : 'en'} onSelectPlan={(plan) => {
               trackUpgradeClicked(plan, 'homepage');
               window.location.href = `/signup?plan=${plan}`;
             }} />

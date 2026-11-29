@@ -109,28 +109,27 @@ body::after {
   }
 }
 
-/* RTL fallback — applies to any RTL locale that has no specific stack below. */
-[dir="rtl"] .font-body {
-  font-family: var(--font-vazirmatn), var(--font-inter), system-ui, sans-serif;
-}
-
+/* RTL fallback — applies to any RTL locale that has no specific stack below.
+   Stacks name only the faces that locale actually loads. An undefined
+   var() invalidates the whole font-family declaration. */
+[dir="rtl"] body,
+[dir="rtl"] .font-body,
 [dir="rtl"] .font-display {
-  font-family: var(--font-vazirmatn), var(--font-cinzel), serif;
+  font-family: var(--font-vazirmatn), system-ui, sans-serif;
 }
 
 /* Farsi — Vazirmatn is Persian-optimised. */
-[lang="fa"] .font-body {
-  font-family: var(--font-vazirmatn), var(--font-inter), system-ui, sans-serif;
-}
-
+[lang="fa"] body,
+[lang="fa"] .font-body,
 [lang="fa"] .font-display {
-  font-family: var(--font-vazirmatn), var(--font-cinzel), serif;
+  font-family: var(--font-vazirmatn), system-ui, sans-serif;
 }
 
 /* Arabic — Amiri carries the literary register; Noto Naskh keeps small UI
-   text legible. Cinzel has no Arabic glyphs, so it is only a last resort. */
+   text legible. */
+[lang="ar"] body,
 [lang="ar"] .font-body {
-  font-family: var(--font-noto-naskh), var(--font-inter), system-ui, sans-serif;
+  font-family: var(--font-noto-naskh), system-ui, sans-serif;
 }
 
 [lang="ar"] .font-display {

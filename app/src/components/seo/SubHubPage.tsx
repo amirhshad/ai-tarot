@@ -142,6 +142,7 @@ export default async function SubHubPage({ configKey, locale }: { configKey: str
                   alt={`${card.name} tarot card`}
                   fill
                   sizes="90px"
+                  loading="lazy"
                   className="object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
