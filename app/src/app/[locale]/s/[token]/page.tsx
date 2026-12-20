@@ -1,16 +1,18 @@
 import { Metadata } from 'next';
 import { Link } from '@/i18n/navigation';
 import { notFound } from 'next/navigation';
+import { setRequestLocale } from 'next-intl/server';
 import { getReadingByShareToken } from '@/lib/db/queries';
 import { getSpread } from '@/lib/tarot/spreads';
 import { deserializeDrawnCards } from '@/lib/tarot/shuffle';
 
 interface Props {
-  params: Promise<{ token: string }>;
+  params: Promise<{ locale: string; token: string }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { token } = await params;
+  const { locale, token } = await params;
+  setRequestLocale(locale);
   const reading = await getReadingByShareToken(token);
   if (!reading) return { title: 'Reading Not Found' };
 
@@ -43,7 +45,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function SharedReadingPage({ params }: Props) {
-  const { token } = await params;
+  const { locale, token } = await params;
+  setRequestLocale(locale);
   const reading = await getReadingByShareToken(token);
   if (!reading) return notFound();
 

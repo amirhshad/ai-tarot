@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchSession } from '@/lib/auth/session-client';
 import { useEffect, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { identifyUser, trackLogin, trackSignup } from '@/lib/analytics/events';
@@ -39,8 +40,7 @@ export default function OAuthEventTracker() {
     // Identity has to come from the session the callback just set, since the
     // id never travels through the URL. Failure here is non-critical: the
     // event above is already captured against the anonymous id.
-    fetch('/api/auth/me')
-      .then((res) => res.json())
+    fetchSession()
       .then((data) => {
         if (data.user?.id) {
           identifyUser(data.user.id, { email: data.user.email });

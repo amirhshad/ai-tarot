@@ -9,6 +9,11 @@ const COOKIE_NAME = 'tarot_session';
 
 const intlMiddleware = createIntlMiddleware(routing);
 
+// Built once per isolate rather than per request.
+const LOCALE_PREFIX = localePathPattern();
+const PROTECTED_PATHS = ['/dashboard', '/reading', '/settings', '/billing', '/admin'];
+const PUBLIC_PATHS = ['/reading/free', '/s/', '/api/auth/google', '/daily'];
+
 /**
  * Lightweight JWT check for Edge Runtime middleware.
  * Only decodes the payload to check expiry — no signature verification.
@@ -46,6 +51,11 @@ export function middleware(request: NextRequest) {
   const permanent = redirectPermanent(request);
   if (permanent) return permanent;
 
+  // Before next-intl: a signed-out visitor is redirected whatever the locale
+  // resolves to, so there is no reason to pay for Accept-Language matching.
+  const denied = enforceAuth(request);
+  if (denied) return denied;
+
   // /daily is rewritten to /daily/YYYY-MM-DD before next-intl so the ISR cache
   // key is the UTC date. The browser URL stays /daily. English becomes an
   // intl rewrite to /en/daily/<date>. fa/ar are already prefixed, so intl
@@ -54,24 +64,27 @@ export function middleware(request: NextRequest) {
   const dated = dailyDatePath(request.nextUrl.pathname, getTodayDateStr());
   const intlRequest = dated ? withPathname(request, dated) : request;
   let response = intlMiddleware(intlRequest);
+  // A Farsi or Arabic browser on /daily is being sent to its own locale.
+  // Redirect to the public URL, not the dated one.
+  if (dated && response.headers.get('location')) {
+    return withSecurityHeaders(intlMiddleware(request));
+  }
   if (dated && !response.headers.get('x-middleware-rewrite')) {
     const url = request.nextUrl.clone();
     url.pathname = dated;
     response = NextResponse.rewrite(url);
   }
 
-  return enforceAuth(request) ?? withSecurityHeaders(response);
+  return withSecurityHeaders(response);
 }
 
 function enforceAuth(request: NextRequest): NextResponse | null {
   const pathname = request.nextUrl.pathname;
-  const pathWithoutLocale = pathname.replace(localePathPattern(), '') || '/';
+  const pathWithoutLocale = pathname.replace(LOCALE_PREFIX, '') || '/';
 
-  const protectedPaths = ['/dashboard', '/reading', '/settings', '/billing', '/admin'];
-  const publicPaths = ['/reading/free', '/s/', '/api/auth/google', '/daily'];
-  const isPublic = publicPaths.some((path) => pathWithoutLocale.startsWith(path));
+  const isPublic = PUBLIC_PATHS.some((path) => pathWithoutLocale.startsWith(path));
   const isProtected =
-    !isPublic && protectedPaths.some((path) => pathWithoutLocale.startsWith(path));
+    !isPublic && PROTECTED_PATHS.some((path) => pathWithoutLocale.startsWith(path));
 
   if (!isProtected) return null;
 
@@ -149,22 +162,48 @@ function withSecurityHeaders(response: NextResponse): NextResponse {
   return response;
 }
 
+/**
+ * Every invocation is billed CPU, and most of that is booting the isolate, so
+ * this lists only requests that need a decision made. Everything else is
+ * routed without running any code:
+ *
+ * - `/fa/...` and `/ar/...` already match `app/[locale]`.
+ * - Unprefixed (English) paths are rewritten to `/en/...` by `beforeFiles` in
+ *   next.config.mjs.
+ * - Files, images and `/api` never needed this.
+ *
+ * Prefetch and RSC requests are not excluded by header. For the paths below
+ * they need the same answer as a page load: skipping `/daily` would 404, and
+ * skipping a protected path would lose `?redirect=`.
+ *
+ * Next reads this object statically: literals only, no imports or templates.
+ * `middleware.test.ts` checks it against next-intl's own negotiation.
+ */
 export const config = {
   matcher: [
-    /*
-     * Match all request paths except:
-     * - api routes (handled separately)
-     * - _next/static (static files)
-     * - _next/image (image optimization)
-     * - favicon.ico, images, cards
-     * - file-based metadata routes. next-intl rewrites an unprefixed path to
-     *   /<defaultLocale>/..., and these files live on the root segment, so
-     *   the rewrite 404s /opengraph-image, /twitter-image, /icon, /apple-icon.
-     * - sitemap.xml
-     * - any .txt file in public/ (robots.txt, IndexNow key verification
-     *   files, and any future .txt file placed in public/) — these must be
-     *   served directly rather than routed through locale/auth middleware
-     */
-    '/((?!api|_next/static|_next/image|favicon.ico|opengraph-image|twitter-image|apple-icon|icon|cards/|images/|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt)$).*)',
+    // Auth-gated, any locale. `/reading/free` is public.
+    '/:locale(en|fa|ar)?/:section(dashboard.*|settings.*|billing.*|admin.*|reading(?!/free).*)',
+    // Rewritten to today's dated page.
+    '/:locale(fa|ar)?/daily',
+    // The default locale's prefix is stripped with a 308.
+    '/en/:path*',
+    // Wrong-case prefixes are redirected to the lowercase locale.
+    '/:locale(FA|Fa|fA|AR|Ar|aR|EN|En|eN)/:path*',
+    // Unprefixed paths, but only for a browser that might be sent to /fa or
+    // /ar. The value matches any language tag that can resolve there: `fa`,
+    // `ar`, every three-letter code (arz, ckb, prs, ...), and any tag with an
+    // Arab script or an IR/EG region (az-IR, ug-EG). A tag matched here that
+    // turns out to be English is still handled correctly, just not for free.
+    {
+      source:
+        '/((?!api|_vercel|_next/static|_next/image|favicon.ico|opengraph-image|twitter-image|apple-icon|icon|cards/|images/|sitemap\\.xml|(?:en|fa|ar)(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt)$).*)',
+      has: [
+        {
+          type: 'header',
+          key: 'accept-language',
+          value: '(?:.*[, ])?(?:[aA][rR]|[fF][aA]|[a-zA-Z]{3,}|[a-zA-Z]{2}-[^,;]*(?:[aA]rab|IR|EG)).*',
+        },
+      ],
+    },
   ],
 };

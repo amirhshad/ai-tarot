@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import { routing } from '@/i18n/routing';
 import PostHogProvider from '@/components/analytics/PostHogProvider';
 import IntlProvider from '@/components/i18n/IntlProvider';
+import { pickMessages, SHARED_CLIENT_NAMESPACES } from '@/i18n/client-messages';
 import { toLocale, isRtl, brandForTitle, type Locale } from '@/i18n/locales';
 import { brandOgImage } from '@/lib/seo/brand-image';
 
@@ -240,7 +241,9 @@ export default async function LocaleLayout({
 
   setRequestLocale(locale);
 
-  const messages = await getMessages();
+  // Everything passed to the provider is serialized into the HTML and again
+  // into every RSC payload. Server Components read the full file on their own.
+  const messages = pickMessages(await getMessages(), SHARED_CLIENT_NAMESPACES);
   const current = toLocale(locale);
   const dir = isRtl(current) ? 'rtl' : 'ltr';
 

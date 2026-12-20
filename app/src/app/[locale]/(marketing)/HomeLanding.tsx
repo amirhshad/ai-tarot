@@ -204,6 +204,7 @@ export default function LandingPage() {
           >
             <Link
               href="/reading/free"
+              prefetch={null}
               className="group relative px-10 py-3.5 bg-gradient-to-b from-gold-400 to-gold-600 text-black font-display font-semibold text-base tracking-wide rounded-sm overflow-hidden transition-all duration-300 hover:shadow-[0_0_30px_rgba(212,160,67,0.3)]"
             >
               <span className="relative z-10">{t('ctaPrimary')}</span>

@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
 import { getDb, ensureSchema } from './sqlite';
+import { SESSION_HINT_COOKIE } from '@/lib/auth/session-hint';
 
 /**
  * Read at call time, not at import.
@@ -18,6 +19,7 @@ function getJwtSecret(): string {
 }
 const COOKIE_NAME = 'tarot_session';
 const TOKEN_EXPIRY = '7d';
+const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 days, matching TOKEN_EXPIRY
 
 export interface AuthUser {
   id: string;
@@ -56,6 +58,24 @@ export function verifyToken(token: string): AuthUser | null {
 
 // ── Cookie helpers ──
 
+/**
+ * Tell the browser whether a session lookup is worth making. The session
+ * cookie is httpOnly, so without this the header has to call /api/auth/me on
+ * every page load to learn that a visitor is signed out. It grants nothing:
+ * the server only ever trusts the JWT.
+ */
+export async function setSessionHint(signedIn: boolean): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_HINT_COOKIE, signedIn ? '1' : '0', {
+    httpOnly: false,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    // A signed-out hint can outlive the session: signing in overwrites it.
+    maxAge: signedIn ? SESSION_MAX_AGE : 60 * 60 * 24 * 180,
+  });
+}
+
 export async function setSessionCookie(user: AuthUser): Promise<void> {
   const token = createToken(user);
   const cookieStore = await cookies();
@@ -64,8 +84,9 @@ export async function setSessionCookie(user: AuthUser): Promise<void> {
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
     path: '/',
-    maxAge: 60 * 60 * 24 * 7, // 7 days
+    maxAge: SESSION_MAX_AGE,
   });
+  await setSessionHint(true);
 }
 
 export async function clearSessionCookie(): Promise<void> {
@@ -77,6 +98,7 @@ export async function clearSessionCookie(): Promise<void> {
     path: '/',
     maxAge: 0,
   });
+  await setSessionHint(false);
 }
 
 export async function getSessionUser(): Promise<AuthUser | null> {

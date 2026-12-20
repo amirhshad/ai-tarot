@@ -1,6 +1,9 @@
 import { Metadata } from 'next';
-import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server';
 import { buildAlternates } from '@/lib/seo/alternates';
+import IntlProvider from '@/components/i18n/IntlProvider';
+import { HOME_CLIENT_NAMESPACES, pickMessages } from '@/i18n/client-messages';
+import { toLocale } from '@/i18n/locales';
 import HomeLanding from './HomeLanding';
 
 /**
@@ -50,7 +53,14 @@ export default async function HomePage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <HomeLanding />
+      {/* `landing` is only used here, so no other page carries it. A nested
+          provider replaces the outer messages, hence the shared ones too. */}
+      <IntlProvider
+        locale={toLocale(locale)}
+        messages={pickMessages(await getMessages(), HOME_CLIENT_NAMESPACES)}
+      >
+        <HomeLanding />
+      </IntlProvider>
     </>
   );
 }
