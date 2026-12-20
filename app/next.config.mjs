@@ -50,10 +50,29 @@ const nextConfig = {
     ];
   },
   async rewrites() {
-    return [
-      { source: '/opengraph-image', destination: '/og.png' },
-      { source: '/twitter-image', destination: '/og.png' },
-    ];
+    return {
+      // Serve English at unprefixed URLs. This is next-intl's
+      // `localePrefix: 'as-needed'` rewrite, done by the router so a static
+      // page costs no middleware invocation. Middleware still runs first for
+      // the requests that can need a redirect (see its matcher). Keep the
+      // exclusions here in step with that matcher.
+      //
+      // beforeFiles, not afterFiles: on Vercel the latter runs after `/` has
+      // been mapped to its RSC file, and a client-side navigation to the
+      // homepage would be answered with HTML.
+      beforeFiles: [
+        { source: '/', destination: '/en' },
+        {
+          source:
+            '/:path((?!api|_vercel|_next/static|_next/image|favicon.ico|opengraph-image|twitter-image|apple-icon|icon|cards/|images/|sitemap\\.xml|(?:en|fa|ar)(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt)$).*)',
+          destination: '/en/:path',
+        },
+      ],
+      afterFiles: [
+        { source: '/opengraph-image', destination: '/og.png' },
+        { source: '/twitter-image', destination: '/og.png' },
+      ],
+    };
   },
   async redirects() {
     return [

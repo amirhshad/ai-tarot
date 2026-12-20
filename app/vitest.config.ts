@@ -19,5 +19,8 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts'],
     setupFiles: ['./vitest.setup.ts'],
+    // next-intl's middleware imports 'next/server' without an extension, which
+    // Node's ESM loader rejects. Vite resolves it when the package is inlined.
+    server: { deps: { inline: ['next-intl'] } },
   },
 });
