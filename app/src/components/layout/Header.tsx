@@ -4,6 +4,7 @@ import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, useState } from 'react';
 import { trackLanguageSwitch, resetUser } from '@/lib/analytics/events';
+import { getHeaderSession } from '@/lib/auth/session-client';
 import { PAYMENTS_ENABLED } from '@/lib/config/features';
 import { LOCALES, LOCALE_LABELS, toLocale, type Locale } from '@/i18n/locales';
 import { CARD_CONTENT_LOCALES } from '@/lib/seo/alternates';
@@ -35,21 +36,21 @@ export default function Header({ user: serverUser }: HeaderProps) {
 
   useEffect(() => {
     if (sessionFromServer) return;
-    const controller = new AbortController();
-    fetch('/api/auth/me', { cache: 'no-store', signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
+    let cancelled = false;
+    getHeaderSession()
       .then((data) => {
-        if (!data?.user) return;
+        if (cancelled || !data?.user) return;
         setClientUser({
           email: data.user.email || '',
           tier: data.profile?.tier || 'free',
         });
       })
       .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'AbortError') return;
         console.error('Header session lookup failed', error);
       });
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [sessionFromServer]);
 
   // Arabic card meanings land in Phase 2; those routes 404 for `ar` until

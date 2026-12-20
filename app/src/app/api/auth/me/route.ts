@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getSessionUser } from '@/lib/db/auth';
+import { getSessionUser, setSessionHint } from '@/lib/db/auth';
 import { getProfile } from '@/lib/db/queries';
 import { getBalance } from '@/lib/credits/ledger';
 import { grantFor } from '@/lib/credits/config';
 
 export async function GET() {
   const user = await getSessionUser();
+  // Also covers sessions issued before the hint existed, and expired ones.
+  await setSessionHint(!!user);
 
   if (!user) {
     return NextResponse.json({ user: null, profile: null, credits: null });

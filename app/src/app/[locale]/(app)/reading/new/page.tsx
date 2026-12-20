@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchSession } from '@/lib/auth/session-client';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -63,8 +64,7 @@ export default function NewReadingPage() {
   const [credits, setCredits] = useState<number | null>(null);
 
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then(res => res.json())
+    fetchSession()
       .then(data => {
         if (data.profile) {
           setTier(data.profile.tier || 'free');

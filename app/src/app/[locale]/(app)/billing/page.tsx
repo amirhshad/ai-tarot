@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import PricingTable from '@/components/billing/PricingTable';
+import { fetchSession } from '@/lib/auth/session-client';
 import { PAYMENTS_ENABLED } from '@/lib/config/features';
 import { trackUpgradeClicked } from '@/lib/analytics/events';
 
@@ -12,8 +13,7 @@ export default function BillingPage() {
 
   useEffect(() => {
     async function loadProfile() {
-      const res = await fetch('/api/auth/me');
-      const data = await res.json();
+      const data = await fetchSession();
       if (data.profile?.tier) setTier(data.profile.tier);
     }
     loadProfile();
